@@ -23,6 +23,7 @@ interface StoredAuth {
     token: string;
     refresh_token: string;
     serverIp: string;
+    serverLabel?: string | null;
     user: any;
 }
 
@@ -72,10 +73,22 @@ export function clearAuth(): void {
     sessionStorage.removeItem(SERVER_KEY);
 }
 
-// Save token, refresh token, server IP, and user to sessionStorage
-export async function storeAuth(token: string, refreshToken: string, serverIp: string, user: any): Promise<void> {
+// Save token, refresh token, server IP, user, and optional server label to sessionStorage
+export async function storeAuth(
+    token: string,
+    refreshToken: string,
+    serverIp: string,
+    user: any,
+    serverLabel?: string | null,
+): Promise<void> {
     sessionStorage.setItem(SERVER_KEY, serverIp);
-    await setStoredAuth({ token, refresh_token: refreshToken, serverIp, user });
+    await setStoredAuth({
+        token,
+        refresh_token: refreshToken,
+        serverIp,
+        serverLabel: serverLabel || null,
+        user,
+    });
 }
 
 // Update stored tokens (used after successful token refresh)
@@ -334,12 +347,13 @@ export async function getStoredAuthData() {
     const serverIp = getStoredUrl();
     const auth = await getStoredAuth();
     if (!auth || !serverIp) {
-        return { token: null, refreshToken: null, serverIp: null, user: null };
+        return { token: null, refreshToken: null, serverIp: null, serverLabel: null, user: null };
     }
     return {
         token: auth.token,
         refreshToken: auth.refresh_token,
         serverIp: auth.serverIp,
+        serverLabel: auth.serverLabel || null,
         user: auth.user,
     };
 }

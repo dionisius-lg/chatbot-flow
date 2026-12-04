@@ -24,6 +24,7 @@ describe('authStore', () => {
             token: null,
             refreshToken: null,
             serverIp: null,
+            serverLabel: null,
             user: null,
             isLoggedIn: false,
             loading: false,
@@ -38,6 +39,7 @@ describe('authStore', () => {
             expect(state.token).toBeNull();
             expect(state.refreshToken).toBeNull();
             expect(state.serverIp).toBeNull();
+            expect(state.serverLabel).toBeNull();
             expect(state.user).toBeNull();
             expect(state.isLoggedIn).toBe(false);
             expect(state.loading).toBe(false);
@@ -51,6 +53,7 @@ describe('authStore', () => {
                 token: null,
                 refreshToken: null,
                 serverIp: null,
+                serverLabel: null,
                 user: null,
             });
 
@@ -66,7 +69,8 @@ describe('authStore', () => {
             vi.mocked(getStoredAuthData).mockResolvedValueOnce({
                 token: 'mock-token',
                 refreshToken: 'mock-refresh',
-                serverIp: '127.0.0.1',
+                serverIp: 'webcc.synergix.co.id',
+                serverLabel: 'WebCC Development',
                 user: mockUser,
             });
 
@@ -76,13 +80,14 @@ describe('authStore', () => {
             expect(state.isLoggedIn).toBe(true);
             expect(state.token).toBe('mock-token');
             expect(state.refreshToken).toBe('mock-refresh');
-            expect(state.serverIp).toBe('127.0.0.1');
+            expect(state.serverIp).toBe('webcc.synergix.co.id');
+            expect(state.serverLabel).toBe('WebCC Development');
             expect(state.user).toEqual(mockUser);
         });
     });
 
     describe('login', () => {
-        it('logs in successfully and updates state', async () => {
+        it('logs in successfully and updates state including serverLabel', async () => {
             const mockResponseData = {
                 token: 'access-token-xyz',
                 refresh_token: 'refresh-token-abc',
@@ -96,13 +101,16 @@ describe('authStore', () => {
             vi.mocked(loginApi).mockResolvedValueOnce(mockResponseData);
 
             // Trigger login
-            await useAuthStore.getState().login('172.31.0.116', 'testuser', 'password123');
+            await useAuthStore
+                .getState()
+                .login('webccdev.synergix.biz.id', 'testuser', 'password123', 'WebCC WebRTC Development');
 
             const state = useAuthStore.getState();
             expect(state.isLoggedIn).toBe(true);
             expect(state.token).toBe('access-token-xyz');
             expect(state.refreshToken).toBe('refresh-token-abc');
-            expect(state.serverIp).toBe('172.31.0.116');
+            expect(state.serverIp).toBe('webccdev.synergix.biz.id');
+            expect(state.serverLabel).toBe('WebCC WebRTC Development');
             expect(state.user).toEqual({
                 id: 12,
                 username: 'testuser',
@@ -116,8 +124,9 @@ describe('authStore', () => {
             expect(storeAuth).toHaveBeenCalledWith(
                 'access-token-xyz',
                 'refresh-token-abc',
-                '172.31.0.116',
+                'webccdev.synergix.biz.id',
                 expect.objectContaining({ username: 'testuser' }),
+                'WebCC WebRTC Development',
             );
         });
 

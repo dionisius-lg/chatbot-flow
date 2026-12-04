@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, RotateCcw, X, Pencil, ArrowRight, ChevronDown } from 'lucide-react';
+import { Search, RotateCcw, X, Pencil, ArrowRight, ChevronDown, Server } from 'lucide-react';
 
 import { isEmpty, dateParse } from '../../../lib/value';
 import Pagination from '../../../shared/components/ui/Pagination';
@@ -23,6 +23,8 @@ export default function Dashboard() {
     const navigate = useNavigate();
     const user = useAuthStore((s) => s.user);
     const serverIp = useAuthStore((s) => s.serverIp);
+    const serverLabel = useAuthStore((s) => s.serverLabel);
+    const syncServerLabel = useAuthStore((s) => s.syncServerLabel);
     const logout = useAuthStore((s) => s.logout);
 
     const templates = useFlowStore((s) => s.templates);
@@ -42,6 +44,8 @@ export default function Dashboard() {
     const [formIsActive, setFormIsActive] = useState<number>(0);
     const [error, setError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
+    const [showServerInfo, setShowServerInfo] = useState(false);
+    const serverInfoRef = useRef<HTMLDivElement>(null);
 
     // Filter bar state (synced with store's templateFilters)
     const [filterName, setFilterName] = useState(templateFilters.name || '');
@@ -75,16 +79,35 @@ export default function Dashboard() {
         setError(null);
     };
 
-    // Close modal on Escape key press
+    // Close modal or mobile server popover on Escape / outside click
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && (showCreate || editTemplate)) {
-                closeModal();
+            if (e.key === 'Escape') {
+                if (showCreate || editTemplate) {
+                    closeModal();
+                }
+                setShowServerInfo(false);
+            }
+        };
+        const handleClickOutside = (e: MouseEvent) => {
+            if (serverInfoRef.current && !serverInfoRef.current.contains(e.target as Node)) {
+                setShowServerInfo(false);
             }
         };
         window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown);
+            document.removeEventListener('mousedown', handleClickOutside);
+        };
     }, [showCreate, editTemplate]);
+
+    // Ensure serverLabel is synced for active sessions restored before label support
+    useEffect(() => {
+        if (serverIp && !serverLabel) {
+            syncServerLabel();
+        }
+    }, [serverIp, serverLabel, syncServerLabel]);
 
     // Initial mount: load first page
     useEffect(() => {
@@ -447,21 +470,83 @@ export default function Dashboard() {
     return (
         <div className='min-h-screen bg-gray-50 overflow-x-hidden w-full'>
             {/* ─── Header Bar ──────────────────────────────────────────────────── */}
-            <header className='w-full bg-white border-b border-gray-200 px-3 sm:px-6 py-3 flex items-center justify-between gap-2'>
+            <header className='relative z-30 w-full bg-white border-b border-gray-200 px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2'>
                 <div className='flex items-center gap-2 sm:gap-3 min-w-0'>
                     <h1 className='text-sm sm:text-lg font-bold text-indigo-600 truncate'>Chatbot Flow Builder</h1>
                 </div>
-                <div className='flex items-center gap-2 sm:gap-4 shrink-0'>
-                    <span className='hidden sm:inline text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded'>
-                        {serverIp}
-                    </span>
+                <div className='flex items-center gap-2 sm:gap-3.5 shrink-0'>
+                    {/* Mobile (< 640px): Compact Server Icon + Info Popover */}
+                    <div className='relative sm:hidden' ref={serverInfoRef}>
+                        <button
+                            type='button'
+                            onClick={() => setShowServerInfo((prev) => !prev)}
+                            aria-expanded={showServerInfo}
+                            aria-label='Server and account info'
+                            title='Server & Account Info'
+                            className={`p-1.5 rounded-lg border transition cursor-pointer flex items-center justify-center ${
+                                showServerInfo
+                                    ? 'bg-indigo-50 border-indigo-200 text-indigo-600'
+                                    : 'bg-gray-50 border-gray-200 text-gray-500 hover:text-gray-700 hover:bg-gray-100'
+                            }`}
+                        >
+                            <Server className='w-3.5 h-3.5' />
+                        </button>
+
+                        {showServerInfo && (
+                            <div className='absolute right-0 mt-2 w-60 max-w-[calc(100vw-1.5rem)] bg-white rounded-xl shadow-lg border border-gray-200 p-3 z-50 space-y-2.5'>
+                                <div>
+                                    <span className='text-[10px] font-semibold uppercase tracking-wider text-gray-400 block mb-0.5'>
+                                        Connected Server
+                                    </span>
+                                    {serverLabel && (
+                                        <p className='text-xs font-semibold text-gray-800 break-words leading-snug'>
+                                            {serverLabel}
+                                        </p>
+                                    )}
+                                    <p className='text-[11px] text-gray-500 break-all leading-snug'>
+                                        {serverIp || '-'}
+                                    </p>
+                                </div>
+                                <div className='pt-2 border-t border-gray-100'>
+                                    <span className='text-[10px] font-semibold uppercase tracking-wider text-gray-400 block mb-0.5'>
+                                        Signed In As
+                                    </span>
+                                    <p className='text-xs font-medium text-gray-700 truncate'>
+                                        {user?.fullname || user?.username || '-'}
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Tablet & Desktop (>= 640px): Compact Stacked Badge (Label + Domain) */}
+                    <div
+                        className='hidden sm:flex flex-col items-end justify-center bg-gray-50 border border-gray-200/80 px-2.5 py-1 rounded-lg max-w-[200px] md:max-w-[240px]'
+                        title={serverLabel ? `${serverLabel} (${serverIp})` : serverIp || ''}
+                    >
+                        {serverLabel ? (
+                            <>
+                                <span className='text-[11px] font-semibold text-gray-700 leading-tight truncate w-full text-right'>
+                                    {serverLabel}
+                                </span>
+                                <span className='text-[10px] text-gray-400 leading-tight truncate w-full text-right'>
+                                    {serverIp}
+                                </span>
+                            </>
+                        ) : (
+                            <span className='text-xs text-gray-500 leading-tight truncate w-full text-right'>
+                                {serverIp}
+                            </span>
+                        )}
+                    </div>
+
                     <span className='hidden sm:inline text-sm text-gray-600'>{user?.fullname || user?.username}</span>
                     <button
                         onClick={() => {
                             logout();
                             navigate('/login');
                         }}
-                        className='text-xs text-red-500 hover:text-red-700 border border-red-200 px-2.5 sm:px-3 py-1 rounded-lg hover:bg-red-50 cursor-pointer'
+                        className='text-xs text-red-500 hover:text-red-700 border border-red-200 px-2.5 sm:px-3 py-1.5 rounded-lg hover:bg-red-50 cursor-pointer'
                     >
                         Log Out
                     </button>

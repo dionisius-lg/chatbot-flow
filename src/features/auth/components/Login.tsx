@@ -8,13 +8,14 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import SearchableHostSelect from './SearchableHostSelect';
+import SearchableHostSelect, { type ServerHostOption } from './SearchableHostSelect';
 import { isValidHost } from '../../../lib/value';
+import { authService } from '../services/authService';
 import { useAuthStore } from '../store/authStore';
 
 export default function Login() {
     // ─── Local form state ───────────────────────────────────────────────────
-    const [hosts, setHosts] = useState<string[]>([]);
+    const [hosts, setHosts] = useState<ServerHostOption[]>([]);
     const [loadingHosts, setLoadingHosts] = useState(true);
     const [ipServer, setIpServer] = useState('');
     const [username, setUsername] = useState('');
@@ -31,61 +32,16 @@ export default function Login() {
     useEffect(() => {
         let isMounted = true;
 
-        const fetchServerHosts = async () => {
+        const loadHosts = async () => {
             setLoadingHosts(true);
-            const baseUrl = import.meta.env.BASE_URL || '/';
-            const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
-            const timestamp = Date.now();
-            const candidateUrls = [
-                `${normalizedBase}server-host.json?t=${timestamp}`,
-                `./server-host.json?t=${timestamp}`,
-                `../server-host.json?t=${timestamp}`,
-            ];
-
-            let loadedHosts: string[] = [];
-
-            for (const url of candidateUrls) {
-                try {
-                    const res = await fetch(url, {
-                        cache: 'no-store',
-                        headers: { Accept: 'application/json' },
-                    });
-
-                    if (!res.ok) {
-                        continue;
-                    }
-
-                    const rawText = await res.text();
-                    if (!rawText || !rawText.trim()) {
-                        continue;
-                    }
-
-                    const parsed: unknown = JSON.parse(rawText);
-                    if (!Array.isArray(parsed)) {
-                        continue;
-                    }
-
-                    loadedHosts = Array.from(
-                        new Set(
-                            parsed
-                                .filter((item): item is string => typeof item === 'string')
-                                .map((item) => item.trim())
-                                .filter((item) => item.length > 0),
-                        ),
-                    ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }));
-                    break;
-                } catch {
-                    // Gracefully handle missing file, empty content, or malformed JSON
-                }
-            }
-
+            const loadedHosts = await authService.fetchServerHosts();
             if (isMounted) {
                 setHosts(loadedHosts);
                 setLoadingHosts(false);
             }
         };
 
-        fetchServerHosts();
+        loadHosts();
 
         return () => {
             isMounted = false;
@@ -117,8 +73,9 @@ export default function Login() {
         }
 
         try {
+            const matchedHost = hosts.find((h) => h.value === serverInput);
             // Call store login action -> POST to API
-            await login(ipServer.trim(), username.trim(), password);
+            await login(serverInput, username.trim(), password, matchedHost?.label);
             navigate('/dashboard');
         } catch (err: any) {
             setLocalError(err.message || 'Login failed');
