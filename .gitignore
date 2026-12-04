@@ -19,6 +19,7 @@ pnpm-lock.yaml
 # Environments
 *.local
 .env
+server-host.json
 
 # IDEs & Editors
 .vscode/*

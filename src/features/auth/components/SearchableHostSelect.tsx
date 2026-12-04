@@ -1,7 +1,12 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 
+export interface ServerHostOption {
+    label: string;
+    value: string;
+}
+
 interface SearchableHostSelectProps {
-    options: string[];
+    options: ServerHostOption[];
     value: string;
     onChange: (value: string) => void;
     loading?: boolean;
@@ -22,16 +27,26 @@ export default function SearchableHostSelect({
     const containerRef = useRef<HTMLDivElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
 
-    // Sort options alphabetically (A-Z) and filter by search query (case-insensitive)
+    // Find currently selected option object to display its label
+    const selectedOption = useMemo(
+        () => options.find((opt) => opt.value === value) || null,
+        [options, value],
+    );
+
+    // Sort options alphabetically (A-Z) by label and filter by label or value (case-insensitive)
     const filteredOptions = useMemo(() => {
         const sorted = [...options].sort((a, b) =>
-            a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }),
+            a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true }),
         );
         const query = searchQuery.trim().toLowerCase();
         if (!query) {
             return sorted;
         }
-        return sorted.filter((host) => host.toLowerCase().includes(query));
+        return sorted.filter(
+            (opt) =>
+                opt.label.toLowerCase().includes(query) ||
+                opt.value.toLowerCase().includes(query),
+        );
     }, [options, searchQuery]);
 
     // Close dropdown when clicking outside
@@ -73,6 +88,7 @@ export default function SearchableHostSelect({
                 onClick={() => setIsOpen((prev) => !prev)}
                 aria-expanded={isOpen}
                 aria-haspopup='listbox'
+                title={selectedOption ? `${selectedOption.label} (${selectedOption.value})` : undefined}
                 className={`w-full pl-10 pr-9 py-2.5 bg-gray-50/60 border rounded-xl text-sm text-left outline-none transition flex items-center justify-between cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                     isOpen
                         ? 'bg-white border-indigo-600 ring-3 ring-indigo-500/10'
@@ -96,9 +112,9 @@ export default function SearchableHostSelect({
                     </svg>
                 </span>
 
-                {/* Selected Value or Placeholder */}
+                {/* Selected Label or Placeholder */}
                 <span className={`truncate block min-w-0 flex-1 ${value ? 'text-gray-900' : 'text-gray-400'}`}>
-                    {loading ? 'Loading server hosts...' : value || placeholder}
+                    {loading ? 'Loading server hosts...' : selectedOption ? selectedOption.label : value || placeholder}
                 </span>
 
                 {/* Chevron Arrow */}
@@ -146,11 +162,11 @@ export default function SearchableHostSelect({
                                     } else if (e.key === 'Enter') {
                                         e.preventDefault();
                                         if (filteredOptions.length > 0) {
-                                            handleSelect(filteredOptions[0]);
+                                            handleSelect(filteredOptions[0].value);
                                         }
                                     }
                                 }}
-                                placeholder='Search server host...'
+                                placeholder='Search server name or host...'
                                 className='w-full pl-8 pr-7 py-1.5 bg-white border border-gray-200 rounded-lg text-xs text-gray-800 placeholder:text-gray-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 outline-none transition'
                             />
                             {searchQuery && (
@@ -177,7 +193,7 @@ export default function SearchableHostSelect({
                     {/* Scrollable Options List */}
                     <ul
                         role='listbox'
-                        className='max-h-48 sm:max-h-56 overflow-y-auto overscroll-contain divide-y divide-gray-50 py-1'
+                        className='max-h-52 sm:max-h-60 overflow-y-auto overscroll-contain divide-y divide-gray-50 py-1'
                     >
                         {options.length === 0 ? (
                             <li className='px-3.5 py-4 text-xs text-center text-gray-400 select-none'>
@@ -188,20 +204,37 @@ export default function SearchableHostSelect({
                                 No matching server host found
                             </li>
                         ) : (
-                            filteredOptions.map((host) => {
-                                const isSelected = host === value;
+                            filteredOptions.map((opt) => {
+                                const isSelected = opt.value === value;
                                 return (
-                                    <li key={host} role='option' aria-selected={isSelected}>
+                                    <li key={opt.value} role='option' aria-selected={isSelected}>
                                         <button
                                             type='button'
-                                            onClick={() => handleSelect(host)}
-                                            className={`w-full px-3.5 py-2 text-xs sm:text-sm text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                            onClick={() => handleSelect(opt.value)}
+                                            className={`w-full px-3.5 py-2 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                                                 isSelected
-                                                    ? 'bg-indigo-50/80 text-indigo-700 font-medium'
+                                                    ? 'bg-indigo-50/80 text-indigo-700'
                                                     : 'text-gray-700 hover:bg-gray-50'
                                             }`}
                                         >
-                                            <span className='truncate min-w-0 flex-1'>{host}</span>
+                                            <div className='min-w-0 flex-1'>
+                                                <div
+                                                    className={`text-xs sm:text-sm truncate ${
+                                                        isSelected
+                                                            ? 'font-semibold text-indigo-700'
+                                                            : 'font-medium text-gray-800'
+                                                    }`}
+                                                >
+                                                    {opt.label}
+                                                </div>
+                                                <div
+                                                    className={`text-[11px] truncate ${
+                                                        isSelected ? 'text-indigo-500' : 'text-gray-400'
+                                                    }`}
+                                                >
+                                                    {opt.value}
+                                                </div>
+                                            </div>
                                             {isSelected && (
                                                 <svg
                                                     className='w-4 h-4 text-indigo-600 shrink-0'

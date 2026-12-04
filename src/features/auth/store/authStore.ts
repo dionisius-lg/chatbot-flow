@@ -39,11 +39,12 @@ function extractUser(data: any, username: string): User {
     };
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
     // ─── Initial State ──────────────────────────────────────────────────────
     token: null,
     refreshToken: null,
     serverIp: null,
+    serverLabel: null,
     user: null,
     isLoggedIn: false,
     loading: false,
@@ -51,14 +52,37 @@ export const useAuthStore = create<AuthState>((set) => ({
 
     // ─── Restore session from sessionStorage (called on App mount) ─────────
     restoreSession: async () => {
-        const { token, refreshToken, serverIp, user } = await authService.restoreSession();
+        const { token, refreshToken, serverIp, serverLabel, user } = await authService.restoreSession();
         if (token && serverIp) {
-            set({ token, refreshToken, serverIp, user, isLoggedIn: true });
+            set({
+                token,
+                refreshToken,
+                serverIp,
+                serverLabel: serverLabel || null,
+                user,
+                isLoggedIn: true,
+            });
+        }
+    },
+
+    // ─── Resolve missing serverLabel from server-host.json for active sessions
+    syncServerLabel: async () => {
+        const { serverIp, serverLabel, token, refreshToken, user } = get();
+        if (!serverIp || serverLabel) {
+            return;
+        }
+        const hosts = await authService.fetchServerHosts();
+        const matched = hosts.find((h) => h.value === serverIp);
+        if (matched) {
+            set({ serverLabel: matched.label });
+            if (token && user) {
+                await authService.storeSession(token, refreshToken || '', serverIp, user, matched.label);
+            }
         }
     },
 
     // ─── Login: send credentials to API, save token & user ─────────────────
-    login: async (serverIp: string, username: string, password: string) => {
+    login: async (serverIp: string, username: string, password: string, serverLabel?: string) => {
         set({ loading: true, error: null });
         try {
             const data = await authService.login(serverIp, username, password);
@@ -66,17 +90,19 @@ export const useAuthStore = create<AuthState>((set) => ({
             const token = extractToken(data);
             const refreshToken = extractRefreshToken(data);
             const user = extractUser(data, username);
+            const normalizedLabel = serverLabel?.trim() || null;
 
             if (!token) {
                 throw new Error('No token received from server');
             }
 
             // Save to sessionStorage (encrypted) and Zustand state
-            await authService.storeSession(token, refreshToken || '', serverIp, user);
+            await authService.storeSession(token, refreshToken || '', serverIp, user, normalizedLabel);
             set({
                 token,
                 refreshToken,
                 serverIp,
+                serverLabel: normalizedLabel,
                 user,
                 isLoggedIn: true,
                 loading: false,
@@ -101,6 +127,7 @@ export const useAuthStore = create<AuthState>((set) => ({
             token: null,
             refreshToken: null,
             serverIp: null,
+            serverLabel: null,
             user: null,
             isLoggedIn: false,
             loading: false,

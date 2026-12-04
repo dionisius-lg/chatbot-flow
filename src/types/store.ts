@@ -15,11 +15,13 @@ export interface AuthState {
     token: string | null;
     refreshToken: string | null;
     serverIp: string | null;
+    serverLabel: string | null;
     user: User | null;
     isLoggedIn: boolean;
     loading: boolean;
     error: string | null;
-    login: (serverIp: string, username: string, password: string) => Promise<void>;
+    login: (serverIp: string, username: string, password: string, serverLabel?: string) => Promise<void>;
+    syncServerLabel: () => Promise<void>;
     logout: () => void;
     restoreSession: () => Promise<void>;
 }
